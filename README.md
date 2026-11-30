@@ -1,12 +1,12 @@
 # Vakantieracer Android
 
-Een nieuwe, zelfgeschreven engine voor **Vakantie Racer** (Davilex, 2000), waarmee je het spel op Android speelt, bijvoorbeeld op een Retroid Pocket of een telefoon. Het spel draait ook op de Mac.
+Een nieuwe, zelfgeschreven (met Claude) engine voor **Vakantie Racer** (Davilex, 2000), waarmee je het spel op Android speelt, getest op een retroid pocket en een telefoon (Google Pixel 10). Ook speelbaar op een macbook.
 
 > 🤖 **Dit project is volledig gevibecode met [Claude](https://claude.ai).** Alle code, het onderzoek naar het origineel en deze uitleg zijn door Claude (Anthropic) geschreven, in gesprek met de maker, die richting gaf, keuzes maakte en alles op een echte Retroid testte.
 
 Dit is een **reimplementatie**: er zit geen code uit het originele spel in. De engine is opnieuw geschreven in C++, aan de hand van onderzoek naar hoe het origineel werkt. Hij leest de originele spelbestanden van je eigen cd.
 
-> **Je hebt je eigen cd van Vakantie Racer nodig.**
+> **Je hebt je eigen gamefiles van Vakantie Racer nodig.**
 > Deze repository en de app bevatten geen spelbestanden, plaatjes, geluiden of filmpjes uit het origineel. Bij de eerste start kies je het ISO-bestand van je cd, of een map met de inhoud van de cd. De app kopieert daaruit wat hij nodig heeft (ongeveer 240 MB).
 
 ## Wat zit erin
@@ -48,7 +48,7 @@ Dit is een **reimplementatie**: er zit geen code uit het originele spel in. De e
 ## Installeren (Android)
 
 1. Download de APK onder **Releases** en installeer hem. Je moet installeren uit onbekende bronnen toestaan.
-2. Zet het ISO-bestand van je cd op je toestel, of kopieer de inhoud van de cd naar een map.
+2. Zet het ISO-bestand van de game op je toestel, of kopieer de inhoud van de cd naar een map.
 3. Open **Vakantieracer Android** en kies **Kies ISO-bestand van de cd** of **Kies map met de inhoud van de cd**.
 4. Wacht tot het kopiëren klaar is en kies **Spelen**.
 
@@ -87,9 +87,6 @@ cd android
 
 Zet in `android/local.properties` het pad naar je SDK (`sdk.dir=...`).
 
-Er zijn twee varianten:
-- **port**: de app uit Releases, met het startscherm waarin je je eigen cd kiest. `./gradlew assemblePortRelease` ondertekent met de sleutel uit `signing/keystore.properties` (niet in deze repository; zonder dat bestand blijft de release-APK onondertekend).
-- **prive**: start meteen het spel en verwacht de spelbestanden al op het toestel. Handig om te ontwikkelen, samen met `deploy.sh`.
 
 ### Mac (en andere desktops)
 
