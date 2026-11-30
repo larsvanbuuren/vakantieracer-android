@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>VakantieRacer – etappe-viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #8db4d8; font: 14px system-ui, sans-serif; }
+  #ui { position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,.85); padding: 8px 10px; border-radius: 8px; }
+  #ui select, #ui label { margin-right: 8px; }
+  #status { margin-top: 4px; color: #333; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="ui">
+  <select id="etappe">
+    <option value="0">Etappe 0</option><option value="1">Etappe 1</option>
+    <option value="2">Etappe 2</option><option value="3">Etappe 3</option>
+    <option value="4">Etappe 4</option><option value="5">Etappe 5</option>
+    <option value="garage">Garage (auto's)</option>
+  </select>
+  <label><input type="checkbox" id="objs" checked> objecten</label>
+  <button id="overview">overzicht</button>
+  <div>langs de weg: <input type="range" id="along" min="0" max="1000" value="20" style="width:260px"></div>
+  <div id="status">laden…</div>
+  <div style="font-size:12px;color:#555">Slepen = draaien · rechts slepen = schuiven · scrollen = zoomen</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8db4d8);
+scene.fog = new THREE.Fog(0x8db4d8, 2000, 6000);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 5, 200000);
+const controls = new OrbitControls(camera, renderer.domElement);
+let current = null;
+
+async function load(n) {
+  const status = document.getElementById('status');
+  status.textContent = `etappe ${n} laden…`;
+  if (current) { scene.remove(current); }
+  const base = n === 'garage' ? '../extracted/scenes/garage/' : `../extracted/scenes/etappe${n}/`;
+  const mtl = await new MTLLoader().setPath(base).loadAsync('scene.mtl');
+  mtl.preload();
+  const obj = await new OBJLoader().setMaterials(mtl).setPath(base).loadAsync('scene.obj');
+  obj.traverse(o => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const basic = mats.map(m => {
+      if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+      if (!m.map) {  // materialen zonder texture (glas, lak): kleur en doorzichtigheid uit de MTL
+        return new THREE.MeshBasicMaterial({ color: m.color, side: THREE.DoubleSide,
+          transparent: m.opacity < 1, opacity: m.opacity });
+      }
+      return new THREE.MeshBasicMaterial({ map: m.map, side: THREE.DoubleSide, alphaTest: 0.5 });
+    });
+    o.material = Array.isArray(o.material) ? basic : basic[0];
+  });
+  current = obj;
+  scene.add(obj);
+  if (n === 'garage') {  // auto's naast elkaar: camera schuin ervoor
+    path = []; bbox = new THREE.Box3().setFromObject(obj);
+    const c = bbox.getCenter(new THREE.Vector3());
+    scene.fog.far = 1e9;
+    controls.target.copy(c);
+    camera.position.set(c.x, c.y + 60, c.z + 220);
+    controls.update();
+    status.textContent = 'garage: alle auto\'s uit league 0';
+    return;
+  }
+  obj.getObjectByName('objecten').visible = document.getElementById('objs').checked;
+  // middelpunten van de wegdriehoeken (groep 0 = 'road'), voor de schuifbalk
+  const weg = obj.getObjectByName('weg');
+  const p = weg.geometry.attributes.position;
+  const roadGroup = weg.geometry.groups[0];
+  path = [];
+  for (let i = roadGroup.start; i < roadGroup.start + roadGroup.count; i += 3 * 8) {
+    path.push(new THREE.Vector3(
+      (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3,
+      (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3,
+      (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3));
+  }
+  weg.geometry.computeBoundingBox();
+  bbox = weg.geometry.boundingBox;
+  moveAlong(document.getElementById('along').value);
+  status.textContent = `etappe ${n}: ${(p.count / 3).toLocaleString('nl')} driehoeken weg`;
+}
+
+let path = [], bbox = null;
+function moveAlong(v) {
+  if (!path.length) return;
+  scene.fog.far = 6000;
+  const i = Math.min(path.length - 1, Math.floor(v / 1000 * path.length));
+  const j = Math.min(path.length - 1, i + 6);
+  const here = path[i], there = path[j];
+  const back = here.clone().sub(there).setY(0).normalize();
+  camera.position.copy(here).addScaledVector(back, 300).add(new THREE.Vector3(0, 90, 0));
+  controls.target.copy(there);
+  controls.update();
+}
+function overview() {
+  if (!bbox) return;
+  const c = bbox.getCenter(new THREE.Vector3()), s = bbox.getSize(new THREE.Vector3());
+  scene.fog.far = 1e9;
+  controls.target.copy(c);
+  camera.position.set(c.x, c.y + Math.max(s.x, s.z) * 0.9, c.z + 1);
+  controls.update();
+}
+document.getElementById('along').oninput = e => moveAlong(e.target.value);
+document.getElementById('overview').onclick = overview;
+window.viewer = { scene, camera, controls, moveAlong, overview };
+
+document.getElementById('etappe').onchange = e => load(e.target.value);
+document.getElementById('objs').onchange = e => {
+  const o = current && current.getObjectByName('objecten'); if (o) o.visible = e.target.checked;
+};
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(() => renderer.render(scene, camera));
+load(0);
+</script>
+</body>
+</html>

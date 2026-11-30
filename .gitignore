@@ -1,0 +1,32 @@
+# Alleen eigen code gaat de repository in. Niets van de originele cd (ISO, spelbestanden, uitgepakte
+# plaatjes/geluiden, gekopieerde ini's), geen Ghidra-uitvoer (gedecompileerd origineel) en geen notities.
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/THIRD_PARTY.md
+!/engine/
+!/android/
+!/tools/
+
+# engine
+/engine/build/
+
+# android
+/android/local.properties
+/android/.gradle/
+/android/app/build/
+/android/app/.cxx/
+/android/build/
+/android/third_party/SDL2-*/
+# eigen variant met het icoon uit VRacer.exe: alleen lokaal
+/android/app/src/prive/res/
+
+# algemeen
+.DS_Store
+*.iml
+.idea/
+__pycache__/
+*.apk
+*.bmp
+*.iso

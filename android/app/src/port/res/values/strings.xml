@@ -1,0 +1,4 @@
+<resources>
+    <!-- naam van de deelbare variant (zonder spelbestanden) -->
+    <string name="app_name">Vakantieracer Android</string>
+</resources>
