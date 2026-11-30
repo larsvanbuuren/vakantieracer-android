@@ -6,6 +6,8 @@ Een nieuwe, zelfgeschreven (met Claude) engine voor **Vakantie Racer** (Davilex,
 
 Dit is een **reimplementatie**: er zit geen code uit het originele spel in. De engine is opnieuw geschreven in C++, aan de hand van onderzoek naar hoe het origineel werkt. Hij leest de originele spelbestanden van je eigen cd.
 
+> **Werkt alleen met de Nederlandse versie (*Vakantie Racer*).** De Duitse (*Urlaubs Raser*) en Engelse (*Holiday Racer*) uitgave zijn niet getest en werken waarschijnlijk niet goed: de engine gebruikt de Nederlandse teksten en is alleen met de Nederlandse cd gemaakt.
+
 > **Je hebt je eigen gamefiles van Vakantie Racer nodig.**
 > Deze repository en de app bevatten geen spelbestanden, plaatjes, geluiden of filmpjes uit het origineel. Bij de eerste start kies je het ISO-bestand van je cd, of een map met de inhoud van de cd. De app kopieert daaruit wat hij nodig heeft (ongeveer 240 MB).
 
@@ -111,7 +113,7 @@ De map `tools/` bevat de Python-hulpmiddelen die daarbij zijn gebruikt. Die leze
 
 ## Bekende beperkingen
 
-- Alleen getest op een Retroid Pocket 6 en op macOS.
+- Alleen getest met de Nederlandse cd, op een Retroid Pocket 6, een Google Pixel 10 en macOS.
 - De zesde, vergrendelde auto ziet er nog niet goed uit.
 - Een paar onderdelen zijn een benadering in plaats van een exacte kopie. Een voorbeeld is wat een politieauto doet na een achtervolging.
 
