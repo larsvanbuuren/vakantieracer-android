@@ -35,8 +35,25 @@ android {
             versionName "0.1-port"
         }
     }
+    // Releasesleutel: niet in git. Pad naar het properties-bestand via VR_KEYSTORE_PROPERTIES of standaard
+    // ../signing/keystore.properties (storeFile, storePassword, keyAlias, keyPassword). Zonder dat bestand
+    // wordt de release-build niet ondertekend.
+    def ksFile = file(System.getenv("VR_KEYSTORE_PROPERTIES") ?: "${rootDir}/../signing/keystore.properties")
+    def ks = new Properties()
+    if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+    signingConfigs {
+        release {
+            if (ks.getProperty("storeFile")) {
+                storeFile file(ks.getProperty("storeFile"))
+                storePassword ks.getProperty("storePassword")
+                keyAlias ks.getProperty("keyAlias")
+                keyPassword ks.getProperty("keyPassword")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (ks.getProperty("storeFile")) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

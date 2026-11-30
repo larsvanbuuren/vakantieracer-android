@@ -2,6 +2,8 @@
 
 Een nieuwe, zelfgeschreven engine voor **Vakantie Racer** (Davilex, 2000), waarmee je het spel op Android speelt, bijvoorbeeld op een Retroid Pocket of een telefoon. Het spel draait ook op de Mac.
 
+> 🤖 **Dit project is volledig gevibecode met [Claude](https://claude.ai).** Alle code, het onderzoek naar het origineel en deze uitleg zijn door Claude (Anthropic) geschreven, in gesprek met de maker, die richting gaf, keuzes maakte en alles op een echte Retroid testte.
+
 Dit is een **reimplementatie**: er zit geen code uit het originele spel in. De engine is opnieuw geschreven in C++, aan de hand van onderzoek naar hoe het origineel werkt. Hij leest de originele spelbestanden van je eigen cd.
 
 > **Je hebt je eigen cd van Vakantie Racer nodig.**
@@ -86,7 +88,7 @@ cd android
 Zet in `android/local.properties` het pad naar je SDK (`sdk.dir=...`).
 
 Er zijn twee varianten:
-- **port**: de app uit Releases, met het startscherm waarin je je eigen cd kiest.
+- **port**: de app uit Releases, met het startscherm waarin je je eigen cd kiest. `./gradlew assemblePortRelease` ondertekent met de sleutel uit `signing/keystore.properties` (niet in deze repository; zonder dat bestand blijft de release-APK onondertekend).
 - **prive**: start meteen het spel en verwacht de spelbestanden al op het toestel. Handig om te ontwikkelen, samen met `deploy.sh`.
 
 ### Mac (en andere desktops)

@@ -6,6 +6,8 @@
 #   ./deploy.sh --args ""       opties leegmaken (start weer met het menu)
 #   ./deploy.sh --port          de deelbare variant (nl.prive.vakantieracer.port, zonder spelbestanden;
 #                               de gebruiker kiest zijn eigen cd/ISO in het startscherm). Los van de eigen app.
+# Release-APK voor GitHub (ondertekend met ../signing/, niet in git):  ./gradlew assemblePortRelease
+#   → app/build/outputs/apk/port/release/app-port-release.apk
 # Log meelezen: ~/Library/Android/sdk/platform-tools/adb logcat -s SDL/APP
 set -e
 cd "$(dirname "$0")"
