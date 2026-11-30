@@ -147,6 +147,7 @@ private:
     // knoptoewijzing (TfrmKeySettings): bewerkte kopie, vakje dat op een toets/knop wacht
     int keysEdit_[Settings::CtlCount] = {}, padsEdit_[Settings::CtlCount] = {};
     int waitSlot_ = -1;
+    bool running_ = false;  // Menu::run is bezig (tekstinvoer pas dan aanzetten)
     int testClicksLeft_ = 1;  // test: VR_MENU_CLICK nog niet afgehandeld
     bool captureBinding(const SDL_Event& e);  // true = event gebruikt
     void drawKeyLabels();

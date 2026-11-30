@@ -11,7 +11,7 @@ android {
         applicationId "nl.prive.vakantieracer"
         minSdkVersion 24                // OpenGL ES 3.0 + AAudio
         targetSdkVersion 34
-        versionCode 1
+        versionCode 2
         versionName "0.1"
         externalNativeBuild {
             cmake {
@@ -32,7 +32,7 @@ android {
         port {
             dimension "versie"
             applicationId "nl.prive.vakantieracer.port"
-            versionName "0.1-port"
+            versionName "0.1.1"
         }
     }
     // Releasesleutel: niet in git. Pad naar het properties-bestand via VR_KEYSTORE_PROPERTIES of standaard

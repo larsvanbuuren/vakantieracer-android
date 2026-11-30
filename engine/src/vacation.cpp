@@ -120,7 +120,9 @@ void Menu::buildVac(Screen s) {
             help.x = px + 355; help.y = py + 7; help.w = 83; help.h = 28; help.tabStop = false;
             buttons_.push_back(help);
             focus_ = 0;
-            SDL_StartTextInput();
+            // schermtoetsenbord pas als het menu draait (bij de eerste start wordt dit scherm al tijdens het laden
+            // opgebouwd, vóór het introfilmpje; Menu::run zet het dan aan)
+            if (running_) SDL_StartTextInput();
             break;
         }
         case Character:

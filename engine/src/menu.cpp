@@ -789,6 +789,8 @@ void Menu::toVirtual(int px, int py, SDL_Window* win, float& vx, float& vy) cons
 MenuChoice Menu::run(SDL_Window* win, Renderer& r) {
     r_ = &r;
     MenuChoice out;
+    running_ = true;
+    if (screen_ == PlayerName) SDL_StartTextInput();  // eerste start: naam typen, pas na de intro
     if (haveResult_) {  // terug van een race
         haveResult_ = false;
         if (vacPending_) applyVacResult();
@@ -883,6 +885,13 @@ MenuChoice Menu::run(SDL_Window* win, Renderer& r) {
                 }
                 if (done) break;
                 continue;
+            }
+            if (screen_ == PlayerName && e.type == SDL_MOUSEBUTTONUP) {
+                // tik op het naamvenster (niet op een knop): schermtoetsenbord weer tonen, ook als je het hebt
+                // weggeklikt om het venster te kunnen zien (Android houdt de tekstinvoer dan aan, maar zonder toetsenbord)
+                float vx, vy;
+                toVirtual(e.button.x, e.button.y, win, vx, vy);
+                if (hit(vx, vy) < 0) SDL_StartTextInput();
             }
             if (screen_ == PlayerName) {  // naam typen (toetsenbord / Android-schermtoetsenbord)
                 if (e.type == SDL_TEXTINPUT) {
@@ -1001,6 +1010,7 @@ MenuChoice Menu::run(SDL_Window* win, Renderer& r) {
     // race start: presentator/personage niet doorlaten praten (Lars: uitleg liep door in de race)
     if (talkVoice_ >= 0 && !out.quit) { audio_->stop(talkVoice_); talkVoice_ = -1; }
     if (pad) SDL_GameControllerClose(pad);
+    running_ = false;
     return out;
 }
 

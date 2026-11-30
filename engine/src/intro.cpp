@@ -34,6 +34,9 @@ void onAudio(plm_t* plm, plm_samples_t* smp, void* user) {
 
 bool Menu::playIntro(SDL_Window* win, Renderer& r, const std::string& path) {
     r_ = &r;
+    // invoer van tijdens het laden (aanraking, Android-toetsenbord) mag de intro niet meteen overslaan
+    SDL_FlushEvents(SDL_KEYDOWN, SDL_CONTROLLERBUTTONUP);
+    SDL_FlushEvents(SDL_FINGERDOWN, SDL_FINGERMOTION);
     std::string p = resolvePath(path);
     plm_t* plm = plm_create_with_filename(p.c_str());
     if (!plm) { SDL_Log("intro: %s niet gevonden", path.c_str()); return true; }
