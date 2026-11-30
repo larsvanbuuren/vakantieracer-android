@@ -84,9 +84,18 @@ public class LauncherActivity extends Activity {
         return g;
     }
 
+    // Schaal: het scherm is ontworpen voor ~680×480 dp (Retroid). Op een telefoon in liggende stand is er minder
+    // hoogte; dan wordt alles (maten en tekst) evenredig kleiner zodat het geheel past.
+    private float scale = 1f;
+
+    private void ts(TextView v, float sp) { v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, sp * scale); }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        float wDp = dm.widthPixels / dm.density, hDp = dm.heightPixels / dm.density;
+        scale = Math.min(1f, Math.min(wDp / 700f, hDp / 500f));
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.addView(new Sunburst(this));
 
@@ -95,14 +104,17 @@ public class LauncherActivity extends Activity {
         frame.setOrientation(LinearLayout.VERTICAL);
         frame.setBackground(box(FRAME, SILVER, 3, 28));
         frame.setPadding(dp(18), dp(10), dp(18), dp(18));
-        android.widget.FrameLayout.LayoutParams flp = new android.widget.FrameLayout.LayoutParams(dp(640),
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        root.addView(frame, flp);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.setFillViewport(true);
+        android.widget.FrameLayout holder = new android.widget.FrameLayout(this);
+        holder.addView(frame, new android.widget.FrameLayout.LayoutParams(dp(640), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        sv.addView(holder, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(sv, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         TextView title = new TextView(this);
         title.setText("Vakantieracer Android");
         title.setTextColor(YELLOW);
-        title.setTextSize(32);
+        ts(title, 32);
         title.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         title.setShadowLayer(dp(2), dp(2), dp(2), BROWN);
         title.setPadding(dp(8), 0, 0, dp(6));
@@ -120,7 +132,7 @@ public class LauncherActivity extends Activity {
                 + "kies het ISO-bestand van de cd, of een map met de inhoud van de cd. "
                 + "De app kopieert daar eenmalig de spelbestanden uit (ongeveer 240 MB).");
         info.setTextColor(BROWN);
-        info.setTextSize(15);
+        ts(info, 15);
         info.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         info.setGravity(Gravity.CENTER);
         info.setPadding(0, 0, 0, dp(10));
@@ -136,7 +148,7 @@ public class LauncherActivity extends Activity {
         // statusregel in een licht tekstvak, zoals de tekstvakken onder in de menu's
         status = new TextView(this);
         status.setTextColor(BROWN);
-        status.setTextSize(15);
+        ts(status, 15);
         status.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         status.setGravity(Gravity.CENTER);
         status.setBackground(box(Color.rgb(255, 196, 60), SILVER, 2, 12));
@@ -154,7 +166,7 @@ public class LauncherActivity extends Activity {
         Button bt = new Button(this);
         bt.setText(text);
         bt.setAllCaps(false);
-        bt.setTextSize(18);
+        ts(bt, 18);
         bt.setTextColor(new android.content.res.ColorStateList(
                 new int[][]{{-android.R.attr.state_enabled}, {}}, new int[]{Color.rgb(150, 120, 100), BROWN}));
         bt.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
@@ -174,7 +186,7 @@ public class LauncherActivity extends Activity {
         return bt;
     }
 
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density * scale); }
 
     private void refresh() {
         boolean ok = haveData();
@@ -239,19 +251,27 @@ public class LauncherActivity extends Activity {
         final Uri uri = data.getData();
         busy = true;
         refresh();
+        status.setText("Bezig met lezen…");
         new Thread(() -> {
             String err = null;
             try {
                 if (req == REQ_ISO) importIso(uri);
                 else importTree(uri);
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 err = e.getMessage() != null ? e.getMessage() : e.toString();
+                android.util.Log.e("VRPort", "importeren mislukt", e);
             }
             final String fe = err;
             runOnUiThread(() -> {
                 busy = false;
                 refresh();
-                if (fe != null) status.setText("Mislukt: " + fe);
+                if (fe != null) {
+                    status.setText("Mislukt: " + fe);
+                    new android.app.AlertDialog.Builder(this).setTitle("Spelbestanden kopiëren mislukt")
+                            .setMessage(fe + "\n\nTip: zet het ISO-bestand in de map Downloads op je toestel en kies het daar, "
+                                    + "of kies een map met de inhoud van de cd.")
+                            .setPositiveButton("OK", null).show();
+                }
                 else if (!haveData()) status.setText("Niet alle spelbestanden gevonden. Is dit de cd van Vakantie Racer?");
                 else status.setText("Klaar! De spelbestanden staan erin. Kies Spelen.");
             });
@@ -272,16 +292,93 @@ public class LauncherActivity extends Activity {
         String name; long lba, size; boolean dir;
     }
 
+    // Bron van het ISO: liefst met willekeurige toegang (FileChannel); sommige bestandskiezers (cloud, sommige
+    // "Bestanden"-apps) geven alleen een stroom die je van voor naar achter leest. Dan lezen we alles op volgorde
+    // (mappen en bestanden op oplopende sector), wat bij gewone cd-images ook kan.
+    private interface Src extends java.io.Closeable {
+        byte[] read(long pos, int n) throws IOException;
+        void copy(long pos, long size, OutputStream out, long[] done) throws IOException;
+    }
+
+    private static final class ChanSrc implements Src {
+        final ParcelFileDescriptor pfd; final FileInputStream fis; final FileChannel ch;
+        ChanSrc(ParcelFileDescriptor p) { pfd = p; fis = new FileInputStream(p.getFileDescriptor()); ch = fis.getChannel(); }
+        public byte[] read(long pos, int n) throws IOException {
+            ByteBuffer bb = ByteBuffer.allocate(n);
+            while (bb.hasRemaining()) if (ch.read(bb, pos + bb.position()) < 0) throw new IOException("ISO-bestand is te kort");
+            return bb.array();
+        }
+        public void copy(long pos, long size, OutputStream out, long[] done) throws IOException {
+            byte[] buf = new byte[1 << 20];
+            while (size > 0) {
+                int n = (int) Math.min(buf.length, size);
+                ByteBuffer bb = ByteBuffer.wrap(buf, 0, n);
+                while (bb.hasRemaining()) if (ch.read(bb, pos + bb.position()) < 0) throw new IOException("ISO-bestand is te kort");
+                out.write(buf, 0, n);
+                pos += n; size -= n; done[0] += n;
+            }
+        }
+        public void close() throws IOException { fis.close(); pfd.close(); }
+    }
+
+    private static final class StreamSrc implements Src {
+        final InputStream in; long cur = 0; final byte[] skipBuf = new byte[1 << 16];
+        StreamSrc(InputStream i) { in = i; }
+        private void seek(long pos) throws IOException {
+            if (pos < cur) throw new IOException("dit ISO-bestand kan alleen op volgorde gelezen worden en de mappen staan in een "
+                    + "onverwachte volgorde. Kopieer het ISO-bestand eerst naar de map Downloads op je toestel.");
+            while (cur < pos) {
+                int r = in.read(skipBuf, 0, (int) Math.min(skipBuf.length, pos - cur));
+                if (r < 0) throw new IOException("ISO-bestand is te kort");
+                cur += r;
+            }
+        }
+        private void readFully(byte[] b, int off, int n) throws IOException {
+            while (n > 0) { int r = in.read(b, off, n); if (r < 0) throw new IOException("ISO-bestand is te kort"); off += r; n -= r; cur += r; }
+        }
+        public byte[] read(long pos, int n) throws IOException { seek(pos); byte[] b = new byte[n]; readFully(b, 0, n); return b; }
+        public void copy(long pos, long size, OutputStream out, long[] done) throws IOException {
+            seek(pos);
+            byte[] buf = new byte[1 << 20];
+            while (size > 0) {
+                int n = (int) Math.min(buf.length, size);
+                readFully(buf, 0, n);
+                out.write(buf, 0, n);
+                size -= n; done[0] += n;
+            }
+        }
+        public void close() throws IOException { in.close(); }
+    }
+
+    private Src openIso(Uri uri) throws IOException {
+        try {
+            ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "r");
+            if (pfd != null) {
+                ChanSrc c = new ChanSrc(pfd);
+                try {
+                    c.read(16 * 2048L, 2048);  // kan er gesprongen worden?
+                    return c;
+                } catch (IOException e) {
+                    c.close();
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            android.util.Log.w("VRPort", "ISO niet doorzoekbaar, lees op volgorde", e);
+        }
+        InputStream in = getContentResolver().openInputStream(uri);
+        if (in == null) throw new IOException("kan het bestand niet openen");
+        return new StreamSrc(in);
+    }
+
     private void importIso(Uri uri) throws IOException {
-        ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(uri, "r");
-        if (pfd == null) throw new IOException("kan het bestand niet openen");
-        try (FileInputStream fis = new FileInputStream(pfd.getFileDescriptor()); FileChannel ch = fis.getChannel()) {
+        try (Src src = openIso(uri)) {
             // volumebeschrijvingen vanaf sector 16: 1 = primair, 2 = aanvullend (Joliet: escape %/@, %/C of %/E)
             Entry root = null;
             boolean joliet = false;
-            for (int s = 16; s < 64; s++) {
-                byte[] v = read(ch, s * 2048L, 2048);
-                if (v[1] != 'C' || v[2] != 'D' || v[3] != '0' || v[4] != '0' || v[5] != '1') throw new IOException("geen ISO-bestand");
+            for (int sct = 16; sct < 64; sct++) {
+                byte[] v = src.read(sct * 2048L, 2048);
+                if (v[1] != 'C' || v[2] != 'D' || v[3] != '0' || v[4] != '0' || v[5] != '1')
+                    throw new IOException("dit is geen ISO-bestand van een cd");
                 int type = v[0] & 0xff;
                 if (type == 255) break;
                 boolean isJoliet = type == 2 && v[88] == '%' && v[89] == '/' && (v[90] == '@' || v[90] == 'C' || v[90] == 'E');
@@ -291,58 +388,38 @@ public class LauncherActivity extends Activity {
                     root = e; joliet = isJoliet;
                 }
             }
-            if (root == null) throw new IOException("geen ISO-bestand");
-            List<Entry> top = listIso(ch, root, joliet);
+            if (root == null) throw new IOException("dit is geen ISO-bestand van een cd");
+            say("ISO gevonden, mappen lezen…");
+            List<Entry> top = listIso(src, root, joliet);
             Entry dataE = find(top, "data", true);
-            if (dataE == null) throw new IOException("map 'data' niet gevonden op de cd");
-            List<Entry> data = listIso(ch, dataE, joliet);
+            if (dataE == null) throw new IOException("map 'data' niet gevonden: is dit de cd van Vakantie Racer?");
+            List<Entry> data = listIso(src, dataE, joliet);
             Entry menuE = find(data, "MenuData", true);
             if (menuE == null) throw new IOException("map 'data/MenuData' niet gevonden");
-            List<Entry> menu = listIso(ch, menuE, joliet);
+            List<Entry> menu = listIso(src, menuE, joliet);
 
             List<Entry> todo = new ArrayList<>();
-            List<File> dest = new ArrayList<>();
             File d = dataDir(), md = new File(d, "MenuData");
             md.mkdirs();
-            for (Entry e : data) if (!e.dir && wantDataFile(e.name)) { todo.add(e); dest.add(new File(d, e.name)); }
-            for (Entry e : menu) if (!e.dir) { todo.add(e); dest.add(new File(md, e.name)); }
+            java.util.Map<Entry, File> dest = new java.util.HashMap<>();
+            for (Entry e : data) if (!e.dir && wantDataFile(e.name)) { todo.add(e); dest.put(e, new File(d, e.name)); }
+            for (Entry e : menu) if (!e.dir) { todo.add(e); dest.put(e, new File(md, e.name)); }
             Entry hlp = find(top, "VRACER.HLP", false);
-            if (hlp != null) { todo.add(hlp); dest.add(new File(d, hlp.name)); }
+            if (hlp != null) { todo.add(hlp); dest.put(hlp, new File(d, hlp.name)); }
+            // op volgorde van de schijf (nodig voor een stroom, en sneller)
+            java.util.Collections.sort(todo, (a, b2) -> Long.compare(a.lba, b2.lba));
 
-            long total = 0, done = 0;
+            long total = 0;
             for (Entry e : todo) total += e.size;
-            byte[] buf = new byte[1 << 20];
+            long[] done = {0};
             for (int i = 0; i < todo.size(); i++) {
                 Entry e = todo.get(i);
-                try (OutputStream out = new FileOutputStream(dest.get(i))) {
-                    long pos = e.lba * 2048L, left = e.size;
-                    while (left > 0) {
-                        int n = (int) Math.min(buf.length, left);
-                        ByteBuffer bb = ByteBuffer.wrap(buf, 0, n);
-                        int got = 0;
-                        while (bb.hasRemaining()) {
-                            int r = ch.read(bb, pos + got);
-                            if (r < 0) throw new IOException("ISO-bestand is te kort");
-                            got += r;
-                        }
-                        out.write(buf, 0, n);
-                        pos += n; left -= n; done += n;
-                    }
+                try (OutputStream out = new FileOutputStream(dest.get(e))) {
+                    src.copy(e.lba * 2048L, e.size, out, done);
                 }
-                say(progress(i + 1, todo.size(), done, total));
+                say(progress(i + 1, todo.size(), done[0], total));
             }
-        } finally {
-            pfd.close();
         }
-    }
-
-    private static byte[] read(FileChannel ch, long pos, int n) throws IOException {
-        ByteBuffer bb = ByteBuffer.allocate(n);
-        while (bb.hasRemaining()) {
-            int r = ch.read(bb, pos + bb.position());
-            if (r < 0) throw new IOException("ISO-bestand is te kort");
-        }
-        return bb.array();
     }
 
     private static long u32(byte[] b, int o) {
@@ -350,9 +427,9 @@ public class LauncherActivity extends Activity {
     }
 
     // mapinhoud: records lopen niet over een sectorgrens (lengte 0 = rest van de sector overslaan)
-    private static List<Entry> listIso(FileChannel ch, Entry dir, boolean joliet) throws IOException {
+    private static List<Entry> listIso(Src src, Entry dir, boolean joliet) throws IOException {
         List<Entry> out = new ArrayList<>();
-        byte[] d = read(ch, dir.lba * 2048L, (int) dir.size);
+        byte[] d = src.read(dir.lba * 2048L, (int) dir.size);
         int p = 0;
         while (p < d.length) {
             int len = d[p] & 0xff;
