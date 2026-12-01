@@ -1,4 +1,4 @@
-# Vakantieracer Android
+# Vakantie Racer Android
 
 Een nieuwe, zelfgeschreven (met Claude) engine voor **Vakantie Racer** (Davilex, 2000), waarmee je het spel op Android speelt, getest op een retroid pocket en een telefoon (Google Pixel 10). Ook speelbaar op een macbook.
 
