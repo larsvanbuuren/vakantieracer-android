@@ -114,7 +114,6 @@ De map `tools/` bevat de Python-hulpmiddelen die daarbij zijn gebruikt. Die leze
 ## Bekende beperkingen
 
 - Alleen getest met de Nederlandse cd, op een Retroid Pocket 6, een Google Pixel 10 en macOS.
-- De zesde, vergrendelde auto ziet er nog niet goed uit.
 - Een paar onderdelen zijn een benadering in plaats van een exacte kopie. Een voorbeeld is wat een politieauto doet na een achtervolging.
 
 ## Licentie
