@@ -104,6 +104,10 @@ public:
     // Hoogste wegdek/land onder (x,z) dat niet hoger ligt dan maxY. Geeft false als er niets is.
     bool groundHeight(float x, float z, float maxY, float& y, Vec3* normal = nullptr, int* kind = nullptr,
                       uint8_t* rgb = nullptr) const;
+    // Verkeer (eigen toevoeging): als groundHeight, maar ligt `refY` (hoogte van de route/rijbaan) > 1,5 m boven
+    // het wegdek en zit er tot 4 m onder refY een zichtbaar vlak (brugdek: een .omp-object, geen .rmp-vlak), dan
+    // telt dat vlak. Het origineel kent alleen .rmp-vlakken (0x41c9b0) en laat verkeer van zo'n brug zakken.
+    bool driveHeight(float x, float z, float refY, float& y, Vec3* normal = nullptr) const;
     // Omgevingslicht per etappe (raser.ini [MAPS] arg 11–13; origineel FUN_004773f0 → auto-belichting)
     float ambient[3] = {128, 128, 128};
     // Duw een cirkel (x,z,r) uit vangrails; geeft de wandnormaal terug als er botsing was.

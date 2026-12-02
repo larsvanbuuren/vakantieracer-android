@@ -127,6 +127,7 @@ struct TrafficCar {
     float idle = 0;         // los: zo lang stil (s)
     std::vector<Vec3> path; // afslag (.pth exit_traffic_always): punten die nog gereden worden, daarna weg
     size_t pathIdx = 0;
+    Vec3 pathFrom;          // begin van het huidige routestuk (voor de hoogte langs de route)
     bool inserting = false; // invoegen (.pth insert_traffic): na de laatste punt de rijbaan op i.p.v. verdwijnen
     int insertId = -1;
 };
@@ -282,7 +283,7 @@ private:
     struct CrossRoute { int begin, end; std::vector<Vec3> pts; float period = 4.f, timer = 0, length = 0; };
     std::vector<CrossRoute> crossRoutes_;
 public:
-    int trafficInserted = 0, trafficJoined = 0, trafficPairHits = 0, trailerDetaches = 0, trafficCrossed = 0;  // test
+    int trafficInserted = 0, trafficJoined = 0, trafficPairHits = 0, trailerDetaches = 0, trafficCrossed = 0, trafficTrailerHits = 0;  // test
     float trailerMaxAir = 0; int trailerAirSteps = 0;  // test: as boven het wegdek (m), stappen > 0,5 m
     int copReturns = 0;  // test: agenten na een achtervolging terug op hun plek
 private:

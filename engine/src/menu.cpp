@@ -71,7 +71,7 @@ const uint8_t kGrey[3] = {0x63, 0x61, 0x4B};    // DisabledFontColor 0x004B6163
 enum Action { None, GoQuickRace, GoVacRace, GoOptions, GoPlayer, Quit, CharPrev, CharNext, TrackPrev, TrackNext,
               QrOk, QrBack, ToMain, DiffEasy, DiffNormal, DiffHard, DiffBack,
               OptOk = 60, OptCancel, OptCtl0, OptCtl1, OptCtl2, OptCtl3, OptQ0, OptQ1, OptQ2, Opt3d, OptStartInfo,
-              OptMusic, OptFx, OptVoice, OptControls, OptVideoAdv, OptTouch, SiOk = 80, SiCancel, SiCheck, EasterEgg = 90, KsOk, KsCancel, KsDefault, KsSlot0 = 40, HelpBtn = 99 };
+              OptMusic, OptFx, OptVoice, OptControls, OptVideoAdv, OptTouch, OptStick, SiOk = 80, SiCancel, SiCheck, EasterEgg = 90, KsOk, KsCancel, KsDefault, KsSlot0 = 40, HelpBtn = 99 };
 }  // namespace
 
 bool Menu::load(const std::string& dataDir, Renderer& r, Audio& audio, std::string& err) {
@@ -269,7 +269,8 @@ void Menu::buildScreen(Screen s) {
             add("Data.defRadio", 208, 306 + 25 * k, 104, 17, "", OptCtl0 + k, k == 1 || k == 2, 1, on);
         }
         add("Data.defSmallBtn", 218, 438, 83, 28, caption(fc, "btnControls", "Instellen"), OptControls, true, 0);
-        add("Data.defCheckBox", 365, 305, 104, 19, "", Opt3d, false, 1, true);  // altijd 3D (OpenGL ES)
+        // "3D kaart" (altijd 3D met OpenGL ES) is vervangen door "Beeld 4:3": race in de originele beeldverhouding
+        add("Data.defCheckBox", 365, 305, 104, 19, "", Opt3d, true, 1, gSettings.aspect43);
         for (int k = 0; k < 3; k++) add("Data.defRadio", 365, 331 + 25 * k, 104, 17, "", OptQ0 + k, true, 1, gSettings.quality == k);
         add("Data.defSmallBtn", 373, 441, 83, 28, caption(fc, "btnVideoAdvanced", "Gevorderd"), OptVideoAdv, false, 0);
         add("Data.defSlider", 526, 244, 94, 17, "", OptMusic, true, 2, false, gSettings.music);
@@ -277,6 +278,10 @@ void Menu::buildScreen(Screen s) {
         add("Data.defSlider", 526, 432, 94, 17, "", OptVoice, true, 2, false, gSettings.voices);
         add("Data.defCheckBox", 273, 501, 300, 19, "", OptStartInfo, true, 1, gSettings.startInfo);
         addButton(f, "btnCancel", caption(fc, "btnCancel", "Annuleer"), OptCancel);
+        // eigen: gevoeligheid van de analoge stick (origineel: schuif in TfrmJoystickSettings); alleen bij Gamepad.
+        // Achteraan in de lijst zodat de vaste focusnummers (Instellen = 5) gelijk blijven.
+        if (!gSettings.touchAlways)
+            add("Data.defSlider", 213, 415, 94, 17, "", OptStick, true, 2, false, gSettings.stickSens);
         focus_ = 0;
     } else {
         const DfmComp& f = forms_["TFRMDIFFICULTY"];
@@ -447,6 +452,15 @@ void Menu::draw() {
             text(0, 10 * 96 / 72.f, cream, "Touch controls", 229, 353.5f, 84, 18, 0, false);
             quad(white_, 226, 304, 87, 18, fade);  // Keyboard
             quad(white_, 226, 379, 87, 18, fade);  // Stuur
+            // label boven de stickschuif
+            if (!gSettings.touchAlways) {
+                text(0, 9 * 96 / 72.f, edge, "Stick gevoeligheid", 211.5f, 400.5f, 98, 14, 1, false);
+                text(0, 9 * 96 / 72.f, cream, "Stick gevoeligheid", 210, 399.f, 98, 14, 1, false);
+            }
+            // "3D kaart" → "Beeld 4:3" (zelfde stijl)
+            quad(white_, 383, 304, 87, 18, orange);
+            text(0, 10 * 96 / 72.f, edge, "Beeld 4:3", 387.5f, 305.f, 84, 18, 0, false);
+            text(0, 10 * 96 / 72.f, cream, "Beeld 4:3", 386, 303.5f, 84, 18, 0, false);
         }
     } else if (screen_ == Main) {
         std::string t = menuIni_.get("menustrings", "9", "Welkom %s!");
@@ -523,7 +537,7 @@ void Menu::draw() {
                 Tex t2 = b.checked && b.def->down.id ? b.def->down : b.def->up;
                 quad(t2, (float)b.x, (float)b.y, (float)t2.w, (float)t2.h, b.enabled ? white : half);
             } else {
-                Tex back = formTex("TFRMOPTIONS", b.action == OptMusic ? "sldrMusic" : b.action == OptFx ? "sldrSound" : "sldrVoice",
+                Tex back = formTex("TFRMOPTIONS", b.action == OptMusic ? "sldrMusic" : (b.action == OptFx || b.action == OptStick) ? "sldrSound" : "sldrVoice",
                                    "BackImage.Data", 4);
                 if (back.id) quad(back, (float)b.x, (float)b.y, (float)b.w, (float)b.h, white);
                 Tex th = b.def->up;
@@ -665,7 +679,9 @@ bool Menu::back(MenuChoice& out) {
     (void)out;
     if (isVac(screen_)) return backVac();
     if (screen_ == QuickRace) buildScreen(Difficulty);
-    else if (screen_ == Options) { gSettings = optBackup_; applyVolumes(); buildScreen(Main); focus_ = 2; }
+    // Opties: B/Esc/Android-terug bewaart de keuzes (afwijking: in het origineel = Annuleer; op een handheld ging
+    // een aangevinkte optie zo ongemerkt verloren). De knop Annuleer gooit wijzigingen nog steeds weg.
+    else if (screen_ == Options) { gSettings.save(); buildScreen(Main); focus_ = 2; }
     else if (screen_ == StartInfo) buildScreen(startReturn_);
     else if (screen_ == KeySettings) { waitSlot_ = -1; buildScreen(Options); focus_ = 5; }
     else if (screen_ == Difficulty) buildScreen(Main);
@@ -727,16 +743,17 @@ bool Menu::activate(int i, MenuChoice& out) {
         case GoOptions: optBackup_ = gSettings; buildScreen(Options); break;
         case OptOk: gSettings.save(); buildScreen(Main); focus_ = 2; break;
         case OptCancel: gSettings = optBackup_; applyVolumes(); buildScreen(Main); focus_ = 2; break;
-        case OptCtl0: case OptCtl1: case OptCtl2: case OptCtl3: case OptQ0: case OptQ1: case OptQ2: case OptStartInfo: case OptTouch: {
+        case OptCtl0: case OptCtl1: case OptCtl2: case OptCtl3: case OptQ0: case OptQ1: case OptQ2: case OptStartInfo: case OptTouch: case Opt3d: {
             int a = buttons_[i].action;
             if (a == OptStartInfo) gSettings.startInfo = !gSettings.startInfo;
+            else if (a == Opt3d) gSettings.aspect43 = !gSettings.aspect43;
             else if (a == OptCtl1 || a == OptCtl2) gSettings.touchAlways = a == OptCtl2;  // Gamepad / Touch controls
             else if (a <= OptCtl3) {}  // Keyboard/Stuur: niet te kiezen
             else gSettings.quality = a - OptQ0;
             int f = focus_; buildScreen(Options); focus_ = f;
             break;
         }
-        case OptMusic: case OptFx: case OptVoice: setSlider(i, buttons_[i].value >= 100 ? 0 : buttons_[i].value + 10); break;
+        case OptMusic: case OptFx: case OptVoice: case OptStick: setSlider(i, buttons_[i].value >= 100 ? 0 : buttons_[i].value + 10); break;
         case QrOk: {  // TfrmQuickRace.btnOkClick: race starten
             std::string cs = "char" + std::to_string(char_), ts = "track" + std::to_string(track_);
             MenuChoice c;
@@ -1138,6 +1155,7 @@ void Menu::setSlider(int i, int value) {
     value = std::clamp(value, 0, 100);
     if (value == b.value) return;
     b.value = value;
+    if (b.action == OptStick) { gSettings.stickSens = value; return; }
     int* dst = b.action == OptMusic ? &gSettings.music : b.action == OptFx ? &gSettings.fx : &gSettings.voices;
     *dst = value;
     applyVolumes();

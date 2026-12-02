@@ -485,6 +485,19 @@ bool World::groundHeight(float x, float z, float maxY, float& y, Vec3* normal, i
     return found;
 }
 
+bool World::driveHeight(float x, float z, float refY, float& y, Vec3* normal) const {
+    float gy = -1e30f;
+    bool g = groundHeight(x, z, refY + 30.f, gy, normal);
+    if (g && gy >= refY - 15.f) { y = gy; return true; }
+    float f = cameraRay(Vec3(x, refY + 15.f, z), Vec3(x, refY - 40.f, z));
+    if (f < 1.f) {
+        float h = refY + 15.f - f * 55.f;
+        if (!g || h > gy + 15.f) { y = h; if (normal) *normal = Vec3(0, 1, 0); return true; }
+    }
+    if (g) y = gy;
+    return g;
+}
+
 bool World::crossesWall(const Vec3& a, const Vec3& b) const {
     auto cross2 = [](float ax, float az, float bx, float bz) { return ax * bz - az * bx; };
     int x0 = (int)std::floor(std::min(a.x, b.x) / cell_) - 1, x1 = (int)std::floor(std::max(a.x, b.x) / cell_) + 1;

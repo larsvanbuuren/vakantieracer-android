@@ -415,9 +415,9 @@ static int raceTest(const Options& o, const Archive& ar) {
         }
         std::printf("politie terug op hun plek: %d\n", race.copReturns);
         std::printf("aanhanger: max %.2f m boven het wegdek, %d stappen > 0,5 m\n", race.trailerMaxAir, race.trailerAirSteps);
-        std::printf("verkeer: %zu soorten, nu %zu op de weg (%d tegenliggers, %d aangereden), %d verschenen, %d keer aangereden, %d ingevoegd (%d de strook op), %d onderlinge botsingen, %d kruisend\n",
+        std::printf("verkeer: %zu soorten, nu %zu op de weg (%d tegenliggers, %d aangereden), %d verschenen, %d keer aangereden, %d ingevoegd (%d de strook op), %d onderlinge botsingen, %d kruisend, %d tegen aanhangers\n",
                     race.trafficKinds.size(), race.traffic.size(), opp, fr, race.trafficSpawned, race.trafficHits,
-                    race.trafficInserted, race.trafficJoined, race.trafficPairHits, race.trafficCrossed);
+                    race.trafficInserted, race.trafficJoined, race.trafficPairHits, race.trafficCrossed, race.trafficTrailerHits);
     }
     {
         std::printf("politie: %zu agenten, %d achtervolgingen, %d aanhoudingen%s; waarschuwingen:", race.cops.size(), race.chases,
@@ -452,6 +452,53 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
     // is. Koers = richting van de route.
     struct PathMover { std::vector<Vec3> pts; int begin = 0, end = 0; float period = 2.f; int type = 3; int model = 0; float runStart = -1; };
     std::vector<PathMover> movers;
+    if (std::getenv("VR_PTH_SCAN")) {  // test: .pth-punten die (veel) hoger liggen dan het rijvlak eronder (brug?)
+        Bytes pth;
+        if (readFile(o.data + "/etappe" + std::to_string(o.etappe) + ".pth", pth) && pth.size() >= 8) {
+            size_t q = 4;
+            auto rd = [&](void* d, size_t n) { if (q + n <= pth.size()) std::memcpy(d, pth.data() + q, n); q += n; };
+            uint32_t cnt = 0; rd(&cnt, 4);
+            for (uint32_t i = 0; i < cnt && q < pth.size(); i++) {
+                int32_t h[5]; uint32_t k = 0; rd(h, 20); rd(&k, 4);
+                int bad = 0; float worst = 0; Vec3 wp;
+                std::vector<Vec3> P;
+                for (uint32_t j = 0; j < k; j++) { uint32_t u; float f[3]; rd(&u, 4); rd(f, 12); P.push_back(Vec3(f[0], f[1], -f[2])); }
+                for (size_t j = 0; j + 1 < P.size(); j++) {  // langs het segment, elke 2 m
+                    int n = std::max(1, (int)(length(P[j + 1] - P[j]) / 20.f));
+                    for (int t = 0; t <= n; t++) {
+                        Vec3 p = P[j] + (P[j + 1] - P[j]) * ((float)t / n); float gy = -1e9f;
+                        if (!world.groundHeight(p.x, p.z, p.y + 40.f, gy)) continue;  // naast de mesh
+                        float d = p.y - gy;
+                        if (d > 20.f) { bad++; if (d > worst) { worst = d; wp = p; } }
+                    }
+                }
+                std::printf("pth etappe %d route %u type %d chunk %d-%d punten %u: %d hoger dan rijvlak (max %.1f m bij %.0f,%.0f,%.0f)\n",
+                            o.etappe, i, h[2], h[0], h[1], k, bad, worst * 0.1f, wp.x, wp.y, -wp.z);
+                if (bad) {  // wat ligt er onder het routepunt (decor = brugmodel?)
+                    float f = world.cameraRay(wp + Vec3(0, 20, 0), wp - Vec3(0, 400, 0));
+                    std::printf("    eerste vlak onder het punt: %.1f m lager, textuur %s\n", (f * 420 - 20) * 0.1f,
+                                f < 1 ? world.cameraLastHit().c_str() : "-");
+                }
+            }
+        }
+        int lb = 0;  // gewone verkeersbanen (.dmp): knopen en verbindingen
+        for (size_t i = 0; i < world.lanes.size(); i++) {
+            const auto& L = world.lanes[i];
+            if (L.next < 0) continue;
+            Vec3 A = L.pos, B = world.lanes[L.next].pos;
+            int n = std::max(1, (int)(length(B - A) / 20.f));
+            for (int t = 0; t <= n; t++) {
+                Vec3 p = A + (B - A) * ((float)t / n); float gy;
+                if (world.groundHeight(p.x, p.z, p.y + 40.f, gy) && p.y - gy > 20.f) {
+                    if (lb++ < 15) std::printf("baan %zu->%d: %.1f m boven het rijvlak bij %.0f,%.0f,%.0f (chunk %d)\n", i, L.next, (p.y - gy) * 0.1f,
+                                               p.x, p.y, -p.z, world.laneChunk.empty() ? -1 : world.laneChunk[i]);
+                    break;
+                }
+            }
+        }
+        std::printf("banen etappe %d: %d verbindingen boven het rijvlak (van %zu)\n", o.etappe, lb, world.lanes.size());
+        std::exit(0);
+    }
     std::vector<Renderer::GpuBatch> moverGpu;
     {
         char nm[32]; std::snprintf(nm, sizeof nm, "/e%02d_anim.ini", o.etappe);
@@ -741,11 +788,18 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
         in.turbo = on(Settings::Turbo);
         in.handbrake = on(Settings::Handbrake);
         bool hornDown = on(Settings::Horn);
-        in.steer = (on(Settings::Right) ? 1.f : 0.f) - (on(Settings::Left) ? 1.f : 0.f);
+        bool steerL = on(Settings::Left), steerR = on(Settings::Right);  // digitaal sturen (toetsen, knoppen, touch)
+        float stick = 0;  // analoge linkerstick
         if (pad) {
             // linkerstick stuurt altijd analoog; R2/L2 geven analoog gas/rem zolang ze niet aan iets anders zijn toegewezen
             float sx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX) / 32767.f;
-            if (std::fabs(sx) > 0.15f && in.steer == 0) in.steer = sx;
+            if (std::fabs(sx) > 0.15f) {
+                // dode zone 0,15, daarna 0..1 met een curve (opties: Stick): 100 = lineair, 50 = kwadratisch,
+                // 0 = derde macht; helemaal opzij blijft vol stuur
+                float m = (std::fabs(sx) - 0.15f) / 0.85f;
+                float pw = 1.f + 2.f * (1.f - gSettings.stickSens / 100.f);
+                stick = std::copysign(std::pow(std::min(1.f, m), pw), sx);
+            }
             auto freeAxis = [&](int ax) {
                 for (int c = 0; c < Settings::CtlCount; c++) if (cs.pads[c] == Settings::kPadAxis + ax) return false;
                 return true;
@@ -762,8 +816,8 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
         }
         touch.update(gSettings.touchAlways || o.touchTest, pad != nullptr);
         if (touch.active()) {  // aanraakknoppen (eigen toevoeging)
-            if (touch.held(TouchPad::Left)) in.steer = -1;
-            if (touch.held(TouchPad::Right)) in.steer = 1;
+            steerL = steerL || touch.held(TouchPad::Left);
+            steerR = steerR || touch.held(TouchPad::Right);
             if (touch.held(TouchPad::Gas)) in.throttle = 1;
             if (touch.held(TouchPad::Brake)) in.brake = 1;
             in.turbo = in.turbo || touch.held(TouchPad::Turbo);
@@ -775,6 +829,30 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
                 if (phase == Phase::Results || phase == Phase::Over) running = false;
                 else { paused = true; confirmQuit = false; touch.reset(); }
             }
+        }
+        {   // Digitaal sturen zoals het origineel (FUN_004566c0 + CInputDevice FUN_004b7d..): CarLeft/CarRight zijn
+            // elk een waarde 0..1 die per seconde oploopt met 1,1 (|v| < 5 m/s) tot 0,5 (|v| > 75 m/s), lineair
+            // daartussen, en na loslaten zakt met 1,1/s; stuur = (rechts − links). De stick stuurt direct (FUN_00456b60).
+            static float rampL = 0, rampR = 0;
+            static const bool instant = std::getenv("VR_STEER_INSTANT") != nullptr;  // oude gedrag, om te vergelijken
+            float dtIn = paused ? 0.f : frame;
+            float v = std::fabs(car.speed);
+            float up = v < 5.f ? 1.1f : v > 75.f ? 0.5f : 1.1f - (v - 5.f) * (0.6f / 70.f);
+            auto ramp = [&](float& r, bool held) {
+                r = instant ? (held ? 1.f : 0.f) : held ? std::min(1.f, r + up * dtIn) : std::max(0.f, r - 1.1f * dtIn);
+            };
+            static float holdA = -1, holdB = -1;  // test: VR_TEST_STEER=a,b houdt rechts vast van a tot b s (racetijd)
+            static bool holdInit = [&] { if (const char* e = std::getenv("VR_TEST_STEER")) std::sscanf(e, "%f,%f", &holdA, &holdB); return true; }();
+            (void)holdInit;
+            if (holdA >= 0 && simTime >= holdA && simTime < holdB) steerR = true;
+            ramp(rampL, steerL); ramp(rampR, steerR);
+            if (holdA >= 0 && dtIn > 0 && simTime >= holdA - 0.1f && simTime < holdB + 1.5f) {
+                static float nextLog = 0;
+                if (simTime >= nextLog) { nextLog = simTime + 0.1f; SDL_Log("stuurtest t=%.2f v=%.1f m/s stuur %.2f", simTime, v, rampR - rampL); }
+            }
+            in.steer = rampR - rampL;
+            if (stick != 0 && !steerL && !steerR) { in.steer = stick; rampL = rampR = 0; }
+            if (phase != Phase::Racing && phase != Phase::Countdown) rampL = rampR = 0;
         }
         {   // toeter (actie CarHorn → FUN_0043ca10("HORN2")): bij indrukken, niet over zichzelf heen
             static bool hornWas = false;
@@ -905,7 +983,12 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
         // Beeldhoek origineel (FUN_00486250): fov π·0,45, half 40,5° (constante 0x4e0470 = 0,5) = 81° horizontaal op
         // 4:3; klopt met een schermafdruk (Jeep 12,8 % van de beeldbreedte bij camera (0,38,−90)). Wij houden de
         // horizontale beeldhoek gelijk: op 4:3 precies het origineel (65° verticaal), op breedbeeld iets minder hoog.
-        float aspect = (float)w / (float)std::max(h, 1);
+        // Beeld 4:3 (optiesmenu, eigen optie): de race in de originele beeldverhouding in het midden, zwarte balken
+        // links en rechts; HUD binnen dat vlak, aanraakknoppen over het hele scherm (dus deels in de balken).
+        static const bool force43 = std::getenv("VR_ASPECT43") != nullptr;
+        int vx = 0, vw = w;
+        if (((fromMenu && gSettings.aspect43) || force43) && (long)w * 3 > (long)h * 4) { vw = h * 4 / 3; vx = (w - vw) / 2; }
+        float aspect = (float)vw / (float)std::max(h, 1);
         float fovY = 2.f * std::atan(0.8541f / std::max(aspect, 0.5f));
         Mat4 proj = Mat4::perspective(fovY * fovMul, aspect, 2.f, 20000.f);
         if (const char* vc = std::getenv("VR_CAM")) {  // test: camera op x,y,z kijkend naar tx,ty,tz (originele assen)
@@ -932,10 +1015,10 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
         float rs = fromMenu ? gSettings.renderScale() : 1.f;
         if (const char* e = std::getenv("VR_RENDER_SCALE")) rs = (float)std::atof(e);
         rs = std::clamp(rs, 0.25f, 1.f);
-        int sw = std::max(1, (int)std::lround(w * rs)), sh = std::max(1, (int)std::lround(h * rs));
+        int sw = std::max(1, (int)std::lround(vw * rs)), sh = std::max(1, (int)std::lround(h * rs));
         static GLuint sceneFbo = 0, sceneColor = 0, sceneDepth = 0;
         static int fboW = 0, fboH = 0;
-        bool scaled = rs < 0.999f;
+        bool scaled = rs < 0.999f || vx > 0;  // ook bij 4:3: via de framebuffer naar het middenvlak
         if (scaled) {
             if (!sceneFbo) { glGenFramebuffers(1, &sceneFbo); glGenRenderbuffers(1, &sceneColor); glGenRenderbuffers(1, &sceneDepth); }
             glBindFramebuffer(GL_FRAMEBUFFER, sceneFbo);
@@ -949,7 +1032,7 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
                 glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, sceneDepth);
             }
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-                glBindFramebuffer(GL_FRAMEBUFFER, 0); scaled = false; sw = w; sh = h;
+                glBindFramebuffer(GL_FRAMEBUFFER, 0); scaled = false; sw = w; sh = h; vx = 0; vw = w;
             }
         }
         r.begin(sw, sh, proj * view, {0.55f, 0.7f, 0.85f}, 2500.f, 9000.f);
@@ -1008,7 +1091,7 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
                     Vec3 p = a + (b2 - a) * (segL[sg] > 1e-3f ? dist / segL[sg] : 0.f);
                     Vec3 pr(p.x, p.y, -p.z), dr(b2.x - a.x, 0, -(b2.z - a.z));
                     float gy;
-                    if (world.groundHeight(pr.x, pr.z, pr.y + 40.f, gy)) pr.y = gy;
+                    if (world.driveHeight(pr.x, pr.z, pr.y, gy)) pr.y = gy;  // ook over een brugdek
                     if (length(dr) < 1e-3f) continue;
                     Vec3 fw = normalize(dr), up{0, 1, 0}, rt = cross(fw, up);
                     r.draw(trafficGpus[pm.model], Mat4::basis(rt, up, fw * -1.f, pr));
@@ -1376,9 +1459,14 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
         if (scaled) {  // wereld opschalen naar het scherm
             glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFbo);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-            glBlitFramebuffer(0, 0, sw, sh, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            if (vx > 0) {  // zwarte balken
+                glViewport(0, 0, w, h);
+                glClearColor(0, 0, 0, 1);
+                glClear(GL_COLOR_BUFFER_BIT);
+            }
+            glBlitFramebuffer(0, 0, sw, sh, vx, 0, vx + vw, h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
-            glViewport(0, 0, w, h);
+            glViewport(vx, 0, vw, h);
         }
         {   // HUD
             HudState hs;
@@ -1445,7 +1533,9 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
             for (int p = 1; p <= (int)race.racers.size(); p++)
                 for (size_t i = 0; i < race.racers.size(); i++)
                     if (race.position((int)i) == p) hs.standings.push_back({race.racers[i].carIndex, race.racers[i].player});
-            hud.draw(r, ar, w, h, hs);
+            hud.draw(r, ar, vw, h, hs);
+            for (auto& b : hud.buttonRects) { b[0] += vx; b[2] += vx; }  // naar schermpixels
+            glViewport(0, 0, w, h);
             if (!paused && phase != Phase::Results) touch.draw(r, ar, w, h);
         }
         touchW = w; touchH = h;

@@ -42,6 +42,8 @@ void Settings::load(const std::string& dataDir) {
         quality = gi(ini, "opties", "quality", quality);
         startInfo = gi(ini, "opties", "startinfo", startInfo) != 0;
         touchAlways = gi(ini, "opties", "touch", touchAlways) != 0;
+        aspect43 = gi(ini, "opties", "beeld43", aspect43) != 0;
+        stickSens = std::clamp(gi(ini, "opties", "stick", stickSens), 0, 100);
         for (int c = 0; c < CtlCount; c++) {
             keys[c] = gi(ini, "toetsen", ("key" + std::to_string(c)).c_str(), keys[c]);
             pads[c] = gi(ini, "toetsen", ("pad" + std::to_string(c)).c_str(), pads[c]);
@@ -57,7 +59,8 @@ void Settings::save() const {
     if (f.empty()) return;
     std::ofstream o(f);
     o << "[opties]\nmusic=" << music << "\nfx=" << fx << "\nvoices=" << voices << "\ncontrol=" << control
-      << "\nquality=" << quality << "\nstartinfo=" << (startInfo ? 1 : 0) << "\ntouch=" << (touchAlways ? 1 : 0) << "\n";
+      << "\nquality=" << quality << "\nstartinfo=" << (startInfo ? 1 : 0) << "\ntouch=" << (touchAlways ? 1 : 0)
+      << "\nbeeld43=" << (aspect43 ? 1 : 0) << "\nstick=" << stickSens << "\n";
     o << "[toetsen]\n";
     for (int c = 0; c < CtlCount; c++) o << "key" << c << "=" << keys[c] << "\npad" << c << "=" << pads[c] << "\n";
 }

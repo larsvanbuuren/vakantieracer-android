@@ -276,6 +276,7 @@ void Race::updateTraffic(float dt) {
             c.kind = trafficPool_[(size_t)(rnd() * trafficPool_.size()) % trafficPool_.size()];
             c.cruise = std::max(3.f, cr.length / cr.period);
             c.s.pos = cr.pts[0];
+            c.pathFrom = cr.pts[0];
             float gy;
             if (w.groundHeight(c.s.pos.x, c.s.pos.z, c.s.pos.y + 60.f, gy)) c.s.pos.y = gy;
             Vec3 dir = cr.pts[1] - cr.pts[0];
@@ -300,6 +301,7 @@ void Race::updateTraffic(float dt) {
                 c.kind = trafficPool_[(size_t)(rnd() * trafficPool_.size()) % trafficPool_.size()];
                 c.cruise = 11.f + 5.f * rnd();
                 c.s.pos = in.pts[0];
+                c.pathFrom = in.pts[0];
                 float gy;
                 if (w.groundHeight(c.s.pos.x, c.s.pos.z, c.s.pos.y + 60.f, gy)) c.s.pos.y = gy;
                 Vec3 dir = in.pts[1] - in.pts[0];
@@ -332,7 +334,7 @@ void Race::updateTraffic(float dt) {
             c.s.pos.x = nx; c.s.pos.z = nz;
             {   // op het wegdek blijven (zakte anders door de weg of zweefde, Lars): hoogte en stand van de grond
                 float gy; Vec3 n{0, 1, 0};
-                if (w.groundHeight(c.s.pos.x, c.s.pos.z, c.s.pos.y + 30.f, gy, &n)) {
+                if (w.driveHeight(c.s.pos.x, c.s.pos.z, c.s.pos.y, gy, &n)) {
                     c.s.pos.y = gy;
                     c.s.groundUp = normalize(c.s.groundUp * 0.8f + n * 0.2f);
                     c.s.up = c.s.groundUp;
@@ -348,6 +350,7 @@ void Race::updateTraffic(float dt) {
             Vec3 d = tgt - c.s.pos; d.y = 0;
             float dl = length(d), step = c.cruise * dt / kMetersPerUnit;
             if (dl <= step + 10.f) {
+                c.pathFrom = tgt;
                 if (++c.pathIdx >= c.path.size()) {
                     if (c.inserting) {  // invoeging klaar: verder als gewoon verkeer op de dichtstbijzijnde strook
                         Vec3 dir = c.s.forward();
@@ -365,8 +368,19 @@ void Race::updateTraffic(float dt) {
                 float want = std::atan2(-d.x, -d.z);
                 c.s.yaw += std::remainder(want - c.s.yaw, 6.2831853f) * std::min(1.f, dt * 4.f);
                 c.s.pos = c.s.pos + d * (step / dl);
+                // hoogte van de route op deze plek (lineair tussen de punten); daarmee ook over een brugdek
+                Vec3 seg = tgt - c.pathFrom; seg.y = 0;
+                float sl2 = dot(seg, seg);
+                Vec3 rel = c.s.pos - c.pathFrom; rel.y = 0;
+                float fr = sl2 > 1e-3f ? std::clamp(dot(rel, seg) / sl2, 0.f, 1.f) : 1.f;
+                float routeY = c.pathFrom.y + (tgt.y - c.pathFrom.y) * fr;
                 float gy;
-                if (w.groundHeight(c.s.pos.x, c.s.pos.z, c.s.pos.y + 30.f, gy)) c.s.pos.y = gy;
+                if (w.driveHeight(c.s.pos.x, c.s.pos.z, std::max(routeY, c.s.pos.y), gy)) c.s.pos.y = gy;
+                if (std::getenv("VR_PATH_LOG")) {  // test: hoogte van verkeer op een route
+                    static float nextT = 0;
+                    if (time_ >= nextT) { nextT = time_ + 0.5f; float g0 = 0; w.groundHeight(c.s.pos.x, c.s.pos.z, routeY + 30.f, g0);
+                        std::printf("route t=%.1f pos %.0f,%.0f,%.0f route-y %.0f wegdek %.0f\n", time_, c.s.pos.x, c.s.pos.y, -c.s.pos.z, routeY, g0); }
+                }
             }
             c.s.vLong = c.s.speed = c.cruise; c.s.vLat = 0; c.s.yawRate = 0;
         } else {
@@ -380,7 +394,17 @@ void Race::updateTraffic(float dt) {
                 float ov = std::max(0.f, dot(o.forward(), f) * o.speed);
                 target = std::min(target, std::max(0.f, ov + (ahead - 9.f) * 0.6f));
             };
-            for (auto& r : racers) consider(r.s);
+            for (auto& r : racers) {
+                consider(r.s);
+                if (r.trailer.on) {  // ook aanhangers (anders rijdt het verkeer er van achteren in)
+                    const Trailer& t = r.trailer;
+                    CarState ts;
+                    ts.pos = t.pos + t.fwd * (0.5f * (t.model.minZ + t.model.maxZ));
+                    ts.yaw = std::atan2(-t.fwd.x, -t.fwd.z);
+                    ts.vLong = ts.speed = dot(t.vel, normalize(Vec3(t.fwd.x, 0, t.fwd.z)));
+                    consider(ts);
+                }
+            }
             for (auto& o : traffic) consider(o.s);
             for (auto& o : cops) consider(o.s);
             float sp = c.s.speed;
@@ -396,7 +420,7 @@ void Race::updateTraffic(float dt) {
                     for (auto& e : trafficExits_)
                         if (e.side == side && std::abs(e.chunk - ch) <= 12 &&
                             (!best || length(e.pts.front() - c.s.pos) < length(best->pts.front() - c.s.pos))) best = &e;
-                    if (best) { c.path = best->pts; c.pathIdx = 0; dist = 0; break; }
+                    if (best) { c.path = best->pts; c.pathIdx = 0; c.pathFrom = c.s.pos; dist = 0; break; }
                     end = true; break;
                 }
                 if (nx < 0 || !laneOnRoad_[c.node]) { end = true; break; }  // strook houdt op / gaat van de weg af
@@ -428,7 +452,7 @@ void Race::updateTraffic(float dt) {
             float dyaw = std::remainder(want - c.s.yaw, 6.2831853f);
             c.s.yaw += dyaw * std::min(1.f, dt * 6.f);
             float gy; Vec3 n{0, 1, 0};
-            pos.y = w.groundHeight(pos.x, pos.z, c.s.pos.y + 30.f, gy, &n) ? gy : c.s.pos.y;
+            pos.y = w.driveHeight(pos.x, pos.z, std::max(pos.y, c.s.pos.y), gy, &n) ? gy : c.s.pos.y;
             c.s.pos = pos;
             c.s.groundUp = normalize(c.s.groundUp * 0.8f + n * 0.2f);
             c.s.up = c.s.groundUp;
@@ -549,6 +573,60 @@ void Race::collideTraffic() {
             if (c.free) c.vel = vb;
             else c.s.speed = std::max(0.f, dot(vb, fb));
             if (R.player && invulnTime <= 0) damage = std::min(100.f, damage + damageFromImpulse(jimp));
+        }
+        // Verkeer tegen aanhangers (eigen toevoeging, Lars): zelfde aanpak als Race::collideTrailers. Aanhanger =
+        // twee cirkels langs zijn lengte; hij wordt opzij geduwd en de helft van de stoot gaat via de dissel naar de
+        // trekkende auto (niet als de aanhanger los is). Een stevige klap (> 1 m/s): het verkeer laat de rijbaan los.
+        for (auto& T : racers) {
+            Trailer& t = T.trailer;
+            if (!t.on) continue;
+            float rt = std::max(t.model.halfWidth, 6.f) * 1.05f;
+            float z0 = t.model.minZ + rt, z1 = std::max(z0, t.model.maxZ - rt);
+            float tLen = 0.5f * (t.model.maxZ - t.model.minZ);
+            if (std::fabs(c.s.pos.y - t.pos.y) > 40.f) continue;
+            if (length(c.s.pos - t.pos) > (tm.halfLength + tLen + rt) * 1.3f) continue;
+            Vec3 fc = c.s.forward();
+            float rc = tm.halfWidth * 1.05f, oc = std::max(0.f, tm.halfLength - rc);
+            float best = 0; Vec3 normal, at;
+            float offC[12]; int nC = bodyOffsets(oc, rc, offC);
+            for (int ic = 0; ic < nC; ic++)
+                for (float zt : {z0, z1}) {
+                    Vec3 cc = c.s.pos + fc * offC[ic], ct = t.pos + t.fwd * zt;
+                    Vec3 d = cc - ct; d.y = 0;
+                    float dist = length(d), pen = rc + rt - dist;
+                    if (pen > best) { best = pen; normal = dist > 1e-3f ? d * (1.f / dist) : Vec3(1, 0, 0); at = ct; }
+                }
+            if (best <= 0) continue;
+            float mtr = t.mass;
+            c.s.pos += normal * (best * mtr / (mt + mtr));
+            t.pos += normal * (-best * mt / (mt + mtr));
+            Vec3 vc = c.free ? c.vel : fc * c.s.speed;
+            float vn = dot(vc - t.vel, normal);
+            if (vn >= 0) continue;
+            float jimp = -(1.f + e) * vn / (1.f / mt + 1.f / mtr);
+            vc += normal * (jimp / mt);
+            t.vel += normal * (-jimp / mtr);
+            if (!t.loose) {  // helft van de stoot naar de trekkende auto, met een draai (arm = trekhaak + dissel)
+                Vec3 fT = T.s.forward(), rT{-fT.z, 0, fT.x};
+                Vec3 vT = fT * T.s.vLong + rT * T.s.vLat + normal * (-0.5f * jimp / T.phys.mass);
+                T.s.vLong = dot(vT, fT); T.s.vLat = dot(vT, rT); T.s.speed = T.s.vLong;
+                float arm = (t.hitch + t.tongue) * kMetersPerUnit;
+                T.s.yawRate += dot(normal * (-0.5f * jimp), rT) * arm / std::max(T.phys.inertia, 1.f);
+            }
+            if (-vn > 1.f) {
+                if (!c.free) { c.free = true; c.path.clear(); c.inserting = false; trafficHits++; }
+                Vec3 arm = (at - c.s.pos) * kMetersPerUnit;
+                float len = 2.f * tm.halfLength * kMetersPerUnit, wid = 2.f * tm.halfWidth * kMetersPerUnit;
+                float inertia = mt / 12.f * (len * len + wid * wid);
+                Vec3 J = normal * jimp;
+                c.s.yawRate += -(arm.x * J.z - arm.z * J.x) / std::max(inertia, 1.f);
+                T.collisions++; t.hits++; trafficTrailerHits++;
+                if (hits.size() < 64) hits.push_back({(c.s.pos + t.pos) * 0.5f, jimp});
+                if (sparkHits.size() < 32) sparkHits.push_back({(c.s.pos + t.pos) * 0.5f, jimp});
+            }
+            if (c.free) c.vel = vc;
+            else c.s.speed = std::max(0.f, dot(vc, fc));
+            if (T.player && invulnTime <= 0) damage = std::min(100.f, damage + damageFromImpulse(jimp));
         }
     }
 }

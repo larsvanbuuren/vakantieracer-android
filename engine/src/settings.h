@@ -9,6 +9,8 @@ struct Settings {
     int quality = 2;                       // weergave 0 laag, 1 normaal, 2 hoog = renderschaal 50/75/100 %
     bool startInfo = true;                 // SHOWSTARTINFO
     bool touchAlways = false;              // aanraakknoppen altijd tonen (eigen optie; uit = automatisch)
+    bool aspect43 = false;
+    int stickSens = 50;                    // gevoeligheid analoge stick 0..100 (eigen; origineel: joystickschuif)                 // race in 4:3 met zwarte balken, zoals het origineel (eigen optie)
     // Knoptoewijzing (TfrmKeySettings, game.ini [INPUT] UP/LEFT/DOWN/RIGHT/EXTRA1-3): per functie één toets
     // (SDL_Scancode) en één gamepadinvoer (SDL_GameControllerButton, of kPadAxis + as voor de triggers); −1 = geen.
     enum Ctl { Gas, Left, Brake, Right, Turbo, Handbrake, Horn, Camera, Recover, LookBack, CtlCount };  // laatste drie: eigen
