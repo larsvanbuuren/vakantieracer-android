@@ -750,6 +750,9 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
                  (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_SPACE)) ||
                 (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == SDL_CONTROLLER_BUTTON_A))
                 restartPressed = true;
+            // uitslag: ook tikken/klikken = verder (telefoon zonder knoppen bleef hier anders hangen)
+            if (phase == Phase::Results && (e.type == SDL_FINGERDOWN || (e.type == SDL_MOUSEBUTTONDOWN && e.button.which != SDL_TOUCH_MOUSEID)))
+                restartPressed = true;
             if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_l && !e.key.repeat) showWalls = !showWalls;
             if (e.type == SDL_CONTROLLERBUTTONDOWN) {  // diagnose: welke knop komt er binnen (logcat)
                 SDL_Log("knop %s", SDL_GameControllerGetStringForButton((SDL_GameControllerButton)e.cbutton.button));
@@ -1239,12 +1242,16 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
             playFx("HARD_CAR_HIT1");
         } else if (phase == Phase::Over && phaseTime > 3.f) {
             phase = Phase::Results; phaseTime = 0;
+        } else if (phase == Phase::Racing && std::getenv("VR_TEST_FINISH") && phaseTime > std::atof(std::getenv("VR_TEST_FINISH")) &&
+                   !race.racers[0].finished) {  // test: speler na S s als gefinisht (uitslagscherm testen)
+            race.racers[0].finished = true; race.racers[0].finishTime = race.time();
         } else if (phase == Phase::Racing && race.playerFinished()) {
             // origineel: meteen de golvende vlag met de uitslag (gfx_flag.cpp), het spel loopt door
             phase = Phase::Results; phaseTime = 0;
             audio.play(juichSample, juichVol);
             SDL_Log("finish: positie %d, tijd %.2f s", race.position(0), race.racers[0].finishTime);
         } else if (phase == Phase::Results && restartPressed && phaseTime > 2.f) {
+            SDL_Log("uitslag: verder (%s)", fromMenu ? "terug naar het menu" : "opnieuw");
             if (fromMenu) running = false;  // terug naar het menu
             else {
                 race.reset(); phase = Phase::Countdown; phaseTime = 0; effects.clear();
@@ -1526,7 +1533,11 @@ static RaceExit runRace(const Options& o, const Archive& ar, SDL_Window* win, Re
                     hs.results.push_back({rc.carIndex, rc.finishTime, rc.finished, rc.player});
                 }
                 hs.flagTime = phaseTime;
-                if (phaseTime > 2.f) hs.hint = fromMenu ? (pad ? "A: verder" : "Enter: verder") : (pad ? "A: opnieuw" : "Enter: opnieuw");
+                if (phaseTime > 2.f) {
+                    bool tapHint = touch.active() && !pad;  // telefoon: tikken
+                    hs.hint = fromMenu ? (tapHint ? "Tik: verder" : pad ? "A: verder" : "Enter: verder")
+                                       : (tapHint ? "Tik: opnieuw" : pad ? "A: opnieuw" : "Enter: opnieuw");
+                }
             }
             for (auto& rc : race.racers) hs.radar.push_back({rc.s.pos, rc.player ? 0 : 1});
             for (auto& cp : race.cops) if (cp.state == Cop::Chase) hs.radar.push_back({cp.s.pos, 2});
