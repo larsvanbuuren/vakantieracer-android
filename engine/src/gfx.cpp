@@ -5,10 +5,16 @@
 
 #include <cstdio>
 
+// Precisie (GLES): de vertex-shader rekent met wereldcoördinaten tot ~43000 → highp verplicht. Mali-GPU's
+// (o.a. Dimensity 8200 / Mali-G610 in de 8849 Tank X) voeren mediump echt uit als 16 bit; daar verdween de
+// weg. Adreno (Retroid) rekende in de vertex-shader toch al 32 bit. Fragment-shader blijft mediump, behalve
+// de mistafstand (vDist, uFogRange; de lucht gebruikt 1e8 → in 16 bit oneindig).
 #ifdef VR_GL_DESKTOP
-static const char* kHeader = "#version 330 core\n";
+static const char* kHeaderVs = "#version 330 core\n";
+static const char* kHeaderFs = "#version 330 core\n";
 #else
-static const char* kHeader = "#version 300 es\nprecision mediump float;\n";
+static const char* kHeaderVs = "#version 300 es\nprecision highp float;\n";
+static const char* kHeaderFs = "#version 300 es\nprecision mediump float;\n";
 #endif
 
 static const char* kVs = R"(
@@ -31,11 +37,11 @@ void main() {
 static const char* kFs = R"(
 in vec2 vUv;
 in vec4 vColor;
-in float vDist;
+in highp float vDist;
 uniform sampler2D uTex;
 uniform vec4 uTint;
 uniform vec3 uFog;
-uniform vec2 uFogRange;
+uniform highp vec2 uFogRange;
 uniform int uHud;
 uniform int uVertAlpha;  // 1: doorschijnend, alfa uit de vertexkleur (bonussen)
 out vec4 frag;
@@ -50,14 +56,14 @@ void main() {
     if (uVertAlpha == 0 && t.a * uTint.a < 0.5 && uTint.a > 0.99) discard;   // sleutelkleur = doorzichtig
     vec4 c = t * uTint * vec4(vColor.rgb, 1.0);  // vertexkleur = voorgebakken licht
     if (uVertAlpha != 0) { c.a = vColor.a * t.a; if (c.a < 0.01) discard; }  // zachte randen (rook)
-    float f = clamp((vDist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
+    highp float f = clamp((vDist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
     frag = vec4(mix(c.rgb, uFog, f), c.a);
 }
 )";
 
 static GLuint compile(GLenum type, const char* src, std::string& err) {
     GLuint s = glCreateShader(type);
-    const char* parts[2] = {kHeader, src};
+    const char* parts[2] = {type == GL_VERTEX_SHADER ? kHeaderVs : kHeaderFs, src};
     glShaderSource(s, 2, parts, nullptr);
     glCompileShader(s);
     GLint ok = 0;

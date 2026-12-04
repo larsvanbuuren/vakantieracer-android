@@ -58,6 +58,18 @@ Een ISO maken van je cd kan met bijvoorbeeld Schijfhulpprogramma (Mac), ImgBurn 
 
 Vereisten: Android 7.0 of nieuwer, OpenGL ES 3.0, 64-bit ARM (arm64-v8a).
 
+## Compatibiliteit
+
+Deze chipsets zijn zelf getest:
+
+| Chipset | GPU | Getest op | Status |
+|---|---|---|---|
+| Qualcomm Snapdragon 8 Gen 2 | Adreno 740 | Retroid Pocket 6 | ✅ Werkt. Hier is het spel op ontwikkeld. |
+| Google Tensor G5 | PowerVR D-Series DXT-48-1536 | Google Pixel 10 | ✅ Werkt (getest met v0.1.5). |
+| Apple M5 Pro | Apple GPU | MacBook (desktopversie) | ✅ Werkt. |
+
+**Mali-GPU's** (onder andere MediaTek Dimensity en Samsung Exynos): vóór v0.1.5 was hierop de weg onzichtbaar. Sinds v0.1.5 rekent de engine de posities nauwkeurig genoeg voor Mali. Dit is nog niet op een eigen Mali-toestel bevestigd. Werkt het bij jou (of juist niet)? Laat het weten via een issue, met de naam van je toestel.
+
 ## Besturing
 
 | Functie | Gamepad (standaard) | Toetsenbord |
@@ -113,7 +125,7 @@ De map `tools/` bevat de Python-hulpmiddelen die daarbij zijn gebruikt. Die leze
 
 ## Bekende beperkingen
 
-- Alleen getest met de Nederlandse cd, op een Retroid Pocket 6, een Google Pixel 10 en macOS.
+- Alleen getest met de Nederlandse cd, op een Retroid Pocket 6, een Google Pixel 10 en macOS (zie Compatibiliteit).
 - Een paar onderdelen zijn een benadering in plaats van een exacte kopie. Een voorbeeld is wat een politieauto doet na een achtervolging.
 
 ## Licentie
