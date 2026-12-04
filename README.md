@@ -70,6 +70,62 @@ Deze chipsets zijn zelf getest:
 
 **Mali-GPU's** (onder andere MediaTek Dimensity en Samsung Exynos): vóór v0.1.5 was hierop de weg onzichtbaar. Sinds v0.1.5 rekent de engine de posities nauwkeurig genoeg voor Mali. Dit is nog niet op een eigen Mali-toestel bevestigd. Werkt het bij jou (of juist niet)? Laat het weten via een issue, met de naam van je toestel.
 
+## Spelen op de Mac
+
+Voor de Mac is er geen app en geen startscherm zoals op Android. Je bouwt het spel één keer zelf en start het daarna vanuit de Terminal. De speldata lees je rechtstreeks van je eigen cd of ISO.
+
+**1. Eenmalig: benodigdheden installeren**
+
+Open de Terminal en installeer de ontwikkelhulpmiddelen van Apple en [Homebrew](https://brew.sh). Installeer daarna CMake en SDL2:
+
+```bash
+xcode-select --install
+```
+
+```bash
+brew install cmake sdl2
+```
+
+**2. Eenmalig: het spel bouwen**
+
+```bash
+git clone https://github.com/larsvanbuuren/vakantieracer-android.git
+```
+
+```bash
+cd vakantieracer-android/engine && cmake -B build && cmake --build build -j8
+```
+
+Het spel staat daarna in `engine/build/vracer`.
+
+**3. De cd klaarzetten**
+
+Kies een van deze twee manieren:
+- **ISO of cd:** dubbelklik op het ISO-bestand, of stop de cd in de speler. Hij verschijnt als schijf **VRACER**. Het spel zoekt standaard in `/Volumes/VRACER/data`, dus je hoeft verder niets in te stellen.
+- **Map:** kopieer de inhoud van de cd naar een map, bijvoorbeeld `~/VakantieRacer`. Geef bij het starten dan de `data`-map op met `--data`, zie hieronder.
+
+**4. Starten**
+
+Ga in de Terminal naar de map `engine` en start het spel:
+
+```bash
+./build/vracer
+```
+
+Of, als je de cd naar een map hebt gekopieerd:
+
+```bash
+./build/vracer --data ~/VakantieRacer/data
+```
+
+Het spel opent in een venster met het gewone menu. Je kunt het venster groter maken of schermvullend zetten met de groene knop. Stoppen doe je via het menu, of met ⌘Q.
+
+Handige extra opties:
+- `--etappe N --car N`: start meteen een race, zonder menu. Etappes lopen van 0 tot en met 5.
+- `--mute`: zonder geluid.
+
+Je instellingen en records worden bewaard in `~/Library/Application Support/Davilex/VakantieRacer/`. Een gamepad (bijvoorbeeld een Xbox- of PlayStation-controller) werkt ook op de Mac.
+
 ## Besturing
 
 | Functie | Gamepad (standaard) | Toetsenbord |
@@ -104,15 +160,7 @@ Zet in `android/local.properties` het pad naar je SDK (`sdk.dir=...`).
 
 ### Mac (en andere desktops)
 
-Nodig: CMake en SDL2 (bijvoorbeeld `brew install sdl2 cmake`).
-
-```bash
-cd engine
-cmake -B build && cmake --build build -j8
-./build/vracer /pad/naar/cd/data
-```
-
-Geef als map de `data`-map van de cd (of van een gekoppeld ISO). De engine is ontwikkeld op macOS. Linux en Windows zijn niet getest, maar er is weinig Mac-specifieke code.
+Zie [Spelen op de Mac](#spelen-op-de-mac) voor de stappen. Op andere desktops gaat het net zo: CMake en SDL2 installeren, bouwen in `engine` en starten met `--data /pad/naar/cd/data`. De engine is ontwikkeld op macOS. Linux en Windows zijn niet getest, maar er is weinig Mac-specifieke code.
 
 ## Hoe het gemaakt is
 
